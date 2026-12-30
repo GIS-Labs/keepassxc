@@ -65,6 +65,9 @@
 #endif
 
 #ifdef KPXC_FEATURE_SSHAGENT
+#include "sshagent/KeeAgentSettings.h"
+#include "sshagent/OpenSSHKey.h"
+#include "sshagent/OpenSSHKeyGenDialog.h"
 #include "sshagent/SSHAgent.h"
 #endif
 
@@ -848,6 +851,95 @@ void DatabaseWidget::addToAgent()
     } else {
         m_messageWidget->showMessage(settings.errorString(), MessageWidget::Error);
     }
+}
+
+/**
+ * GIS-Labs (GT-201 feature A): generate an SSH key straight into a new entry in the
+ * current group. The entry gets the private key and "<name>.pub" as attachments and
+ * KeeAgent settings that add the key to the agent on unlock and remove it on lock.
+ * The public key is copied to the clipboard and the key is added to the running agent.
+ */
+void DatabaseWidget::createSshKeyEntry()
+{
+    Group* group = m_groupView->currentGroup();
+    if (!group || isEntryEditActive() || isGroupEditActive()) {
+        return;
+    }
+
+    SSHAgent* agent = SSHAgent::instance();
+    if (!agent->isEnabled()) {
+        auto answer = MessageBox::question(
+            this,
+            tr("Enable SSH Agent Integration?"),
+            tr("SSH Agent integration is disabled, so KeePassXC will not load SSH keys into an agent.\n\n"
+               "Enable it now? On Windows this uses the OpenSSH agent service; you can change it later "
+               "in Settings → SSH Agent.\n\nChoose No to only create the entry."),
+            MessageBox::Yes | MessageBox::No | MessageBox::Cancel,
+            MessageBox::Yes);
+        if (answer == MessageBox::Cancel) {
+            return;
+        }
+        if (answer == MessageBox::Yes) {
+#ifdef Q_OS_WIN
+            agent->setUseOpenSSH(true);
+#endif
+            agent->setEnabled(true);
+        }
+    }
+
+    auto dialog = new OpenSSHKeyGenDialog(this);
+    OpenSSHKey key;
+    dialog->setKey(&key);
+    if (!dialog->exec()) {
+        return;
+    }
+
+    // derive openssh naming from type
+    QString keyName = key.type();
+    if (keyName.startsWith("ecdsa")) {
+        keyName = "id_ecdsa";
+    } else {
+        keyName.replace("ssh-", "id_");
+    }
+    const QString publicKey = key.publicKey();
+
+    KeeAgentSettings settings;
+    settings.setSelectedType("attachment");
+    settings.setAttachmentName(keyName);
+    settings.setAddAtDatabaseOpen(true);
+    settings.setRemoveAtDatabaseClose(true);
+    settings.setAllowUseOfSshKey(true);
+
+    auto entry = new Entry();
+    entry->setUuid(QUuid::createUuid());
+    entry->setTitle(key.comment().isEmpty() ? tr("SSH Key") : tr("SSH Key %1").arg(key.comment()));
+    entry->setUsername(m_db->metadata()->defaultUserName());
+    entry->setNotes(publicKey);
+    group->applyGroupIconOnCreateTo(entry);
+    entry->attachments()->set(keyName, key.privateKey().toUtf8());
+    entry->attachments()->set(keyName + ".pub", (publicKey + QLatin1Char('\n')).toUtf8());
+    settings.toEntry(entry);
+    entry->setGroup(group);
+
+    if (!publicKey.isEmpty()) {
+        // a public key is not secret, so do not schedule clipboard clearing
+        clipboard()->setText(publicKey, false);
+    }
+
+    refreshSearch();
+    m_entryView->setCurrentEntry(entry);
+
+    QString message = tr("Created entry \"%1\" with a new %2 key; its public key is on the clipboard.")
+                          .arg(entry->title(), key.type());
+    if (agent->isEnabled()) {
+        if (agent->addIdentity(key, settings, m_db->uuid())) {
+            message += " " + tr("The key was added to the SSH agent.");
+        } else {
+            message += " " + tr("Could not add it to the SSH agent yet: %1").arg(agent->errorString());
+        }
+    }
+    message += " " + tr("Remember to save the database.");
+    m_messageWidget->showMessage(message, MessageWidget::Positive);
 }
 
 void DatabaseWidget::removeFromAgent()
