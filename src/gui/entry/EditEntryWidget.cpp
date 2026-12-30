@@ -946,29 +946,61 @@ void EditEntryWidget::generatePrivateKey()
     OpenSSHKey key;
     dialog->setKey(&key);
 
-    if (dialog->exec()) {
-        // derive openssh naming from type
-        QString keyPrefix = key.type();
-        if (keyPrefix.startsWith("ecdsa")) {
-            keyPrefix = "id_ecdsa";
-        } else {
-            keyPrefix.replace("ssh-", "id_");
+    if (!dialog->exec()) {
+        return;
+    }
+
+    // derive openssh naming from type
+    QString keyPrefix = key.type();
+    if (keyPrefix.startsWith("ecdsa")) {
+        keyPrefix = "id_ecdsa";
+    } else {
+        keyPrefix.replace("ssh-", "id_");
+    }
+
+    QString keyName;
+    for (int i = 0; i < 10; i++) {
+        QString candidate = keyPrefix;
+        if (i > 0) {
+            candidate += "." + QString::number(i);
         }
-
-        for (int i = 0; i < 10; i++) {
-            QString keyName = keyPrefix;
-
-            if (i > 0) {
-                keyName += "." + QString::number(i);
-            }
-
-            if (!m_entry->attachments()->hasKey(keyName)) {
-                m_pendingPrivateKey = keyName;
-                m_entry->attachments()->set(m_pendingPrivateKey, key.privateKey().toUtf8());
-                break;
-            }
+        if (!m_attachments->hasKey(candidate) && !m_attachments->hasKey(candidate + ".pub")) {
+            keyName = candidate;
+            break;
         }
     }
+    if (keyName.isEmpty()) {
+        showMessage(tr("Could not store the generated key: too many SSH key attachments in this entry."),
+                    MessageWidget::Error);
+        return;
+    }
+
+    // GIS-Labs: store the key in the editor's working copy instead of the live entry, so that
+    // Cancel discards it and OK/Apply saves it together with the SSH agent settings. Also enable
+    // loading into the agent on unlock (and removal on lock), keep the public key as "<name>.pub"
+    // and copy it to the clipboard right away.
+    toKeeAgentSettings(m_sshAgentSettings);
+    m_sshAgentSettings.setSelectedType("attachment");
+    m_sshAgentSettings.setAttachmentName(keyName);
+    m_sshAgentSettings.setAddAtDatabaseOpen(true);
+    m_sshAgentSettings.setRemoveAtDatabaseClose(true);
+    setSSHAgentSettings();
+
+    const QString publicKey = key.publicKey();
+    m_attachments->set(keyName, key.privateKey().toUtf8());
+    m_attachments->set(keyName + ".pub", (publicKey + QLatin1Char('\n')).toUtf8());
+    updateSSHAgentAttachments();
+    setModified();
+
+    if (!publicKey.isEmpty()) {
+        // a public key is not secret, so do not schedule clipboard clearing
+        clipboard()->setText(publicKey, false);
+    }
+    showMessage(tr("Generated SSH key \"%1\" and copied its public key to the clipboard. "
+                   "It will be added to the SSH agent when the database is unlocked. "
+                   "Save the entry to keep it.")
+                    .arg(keyName),
+                MessageWidget::Positive);
 }
 #endif
 
