@@ -208,6 +208,7 @@ public slots:
 #ifdef KPXC_FEATURE_SSHAGENT
     void addToAgent();
     void removeFromAgent();
+    void createSshKeyEntry(); // GIS-Labs: one-click "New SSH Key" entry
 #endif
     void performAutoType(const QString& sequence = {});
     void performAutoTypeUsername();

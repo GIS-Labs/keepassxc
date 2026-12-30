@@ -472,6 +472,26 @@ MainWindow::MainWindow()
     connect(m_ui->actionQuit, SIGNAL(triggered()), SLOT(appExit()));
 
     m_actionMultiplexer.connect(m_ui->actionEntryNew, SIGNAL(triggered()), SLOT(createEntry()));
+#ifdef KPXC_FEATURE_SSHAGENT
+    // GIS-Labs: "New SSH Key" next to "New Entry" in the Entries menu, toolbar and context menus.
+    // Visible even when SSH agent integration is disabled; the action offers to enable it.
+    {
+        auto actionNewSshKey = new QAction(icons()->icon("utilities-terminal"), tr("New &SSH Key…"), this);
+        actionNewSshKey->setObjectName("actionEntryNewSshKey");
+        actionNewSshKey->setToolTip(tr("New SSH Key: generate an Ed25519 key into a new entry"));
+        actionNewSshKey->setEnabled(m_ui->actionEntryNew->isEnabled());
+        connect(m_ui->actionEntryNew, &QAction::changed, actionNewSshKey, [this, actionNewSshKey] {
+            actionNewSshKey->setEnabled(m_ui->actionEntryNew->isEnabled());
+        });
+        m_ui->menuEntries->insertAction(m_ui->actionEntryEdit, actionNewSshKey);
+        m_ui->toolBar->insertAction(m_ui->actionEntryEdit, actionNewSshKey);
+        m_entryContextMenu->insertAction(m_entryContextMenu->actions().value(
+                                             m_entryContextMenu->actions().indexOf(m_ui->actionEntryNew) + 1),
+                                         actionNewSshKey);
+        m_entryNewContextMenu->addAction(actionNewSshKey);
+        m_actionMultiplexer.connect(actionNewSshKey, SIGNAL(triggered()), SLOT(createSshKeyEntry()));
+    }
+#endif
     m_actionMultiplexer.connect(m_ui->actionEntryEdit, SIGNAL(triggered()), SLOT(switchToEntryEdit()));
     m_actionMultiplexer.connect(m_ui->actionEntryExpire, SIGNAL(triggered()), SLOT(expireSelectedEntries()));
     m_actionMultiplexer.connect(m_ui->actionEntryClone, SIGNAL(triggered()), SLOT(cloneEntry()));

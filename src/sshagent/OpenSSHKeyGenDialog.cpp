@@ -38,7 +38,9 @@ OpenSSHKeyGenDialog::OpenSSHKeyGenDialog(QWidget* parent)
     m_ui->typeComboBox->addItem("RSA");
     m_ui->typeComboBox->addItem("ECDSA");
 
-    QString user = QProcessEnvironment::systemEnvironment().value("USER");
+    auto env = QProcessEnvironment::systemEnvironment();
+    // GIS-Labs: Windows sets USERNAME rather than USER
+    QString user = env.value("USER", env.value("USERNAME"));
     m_ui->commentLineEdit->setText(user + "@" + QHostInfo::localHostName());
 
     connect(m_ui->typeComboBox, SIGNAL(currentIndexChanged(int)), this, SLOT(typeChanged()));
