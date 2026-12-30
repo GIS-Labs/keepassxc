@@ -69,7 +69,13 @@ target_link_libraries(cli
 find_package(Qt6 REQUIRED COMPONENTS Network)
 target_link_libraries(cli PRIVATE Qt6::Network)
 if(KPXC_FEATURE_SSHAGENT)
-    target_link_libraries(cli PRIVATE sshagent)
+    # only the key parser; the sshagent library also contains GUI code
+    target_sources(cli PRIVATE
+            ../sshagent/ASN1Key.cpp
+            ../sshagent/BinaryStream.cpp
+            ../sshagent/KeeAgentSettings.cpp
+            ../sshagent/OpenSSHKey.cpp)
+    target_link_libraries(cli PRIVATE ${BOTAN_LIBRARIES})
 endif()
 
 add_executable(keepassxc-cli keepassxc-cli.cpp)
