@@ -1,0 +1,97 @@
+# GIS-Labs 定制：Windows x64 编译并产出 ZIP（便携版）和 MSI。
+# 私有仓库按分钟计费（Windows 按 2 倍计），所以只在手动触发或推送 gis-v* 标签时运行。
+name: "GIS Windows Build"
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'gis-v*'
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: '6.8.3'
+  # 与 vcpkg.json 的 builtin-baseline 保持一致
+  VCPKG_COMMIT: '1600ce2ba1b6b621bfc5a31a785c4963b817a1c7'
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-bincache
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtimageformats
+          cache: true
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-x64-windows-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-x64-windows-${{ env.VCPKG_COMMIT }}-
+
+      - name: Set up vcpkg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          git clone https://github.com/microsoft/vcpkg.git "$env:RUNNER_TEMP\vcpkg"
+          git -C "$env:RUNNER_TEMP\vcpkg" checkout $env:VCPKG_COMMIT
+          & "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat" -disableMetrics
+          "VCPKG_ROOT=$env:RUNNER_TEMP\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
+            -DWITH_TESTS=OFF `
+            -DKPXC_FEATURE_DOCS=OFF `
+            -DKPXC_FEATURE_UPDATES=OFF
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Package ZIP
+        working-directory: build
+        run: cpack -G ZIP
+
+      - name: Package MSI
+        working-directory: build
+        continue-on-error: true
+        run: cpack -G WIX
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keepassxc-windows-x64
+          path: |
+            build/*.zip
+            build/*.msi
+          retention-days: 14
+
+      - name: Publish release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/gis-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem build -File | Where-Object { $_.Extension -in '.zip', '.msi' } | ForEach-Object { $_.FullName }
+          gh release create "$env:GITHUB_REF_NAME" @files --title "$env:GITHUB_REF_NAME" --notes "GIS-Labs 定制版，仅自用。" --prerelease
