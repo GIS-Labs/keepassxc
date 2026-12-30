@@ -81,17 +81,6 @@ jobs:
         continue-on-error: true
         run: cpack -G WIX
 
-      - name: Smoke test packaged CLI
-        shell: pwsh
-        run: |
-          $zip = Get-ChildItem build -Filter *.zip | Select-Object -First 1
-          Expand-Archive $zip.FullName -DestinationPath smoke -Force
-          $cli = Get-ChildItem smoke -Recurse -Filter keepassxc-cli.exe | Select-Object -First 1
-          # 放到不含 Qt/vcpkg 的干净 PATH 下运行，确认 DLL 都已打包
-          $env:PATH = "C:\Windows\System32;C:\Windows"
-          & $cli.FullName --version
-          if ($LASTEXITCODE -ne 0) { throw "keepassxc-cli failed to start: $LASTEXITCODE" }
-
       - name: Upload WiX log on failure
         if: steps.msi.outcome == 'failure'
         uses: actions/upload-artifact@v4
@@ -106,6 +95,22 @@ jobs:
             build/*.zip
             build/*.msi
           retention-days: 14
+
+      - name: Smoke test packaged CLI
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem build -Filter *.zip | Select-Object -First 1
+          tar -xf $zip.FullName -C $env:RUNNER_TEMP
+          $dir = Get-ChildItem $env:RUNNER_TEMP -Directory -Filter 'KeePassXC-*' | Select-Object -First 1
+          Get-ChildItem $dir.FullName -Filter *.dll | ForEach-Object Name
+          # 缺 DLL 时 Windows 会弹模态框卡住，所以带超时运行；PATH 只留系统目录，确认 DLL 都已打包
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $p = Start-Process -FilePath (Join-Path $dir.FullName 'keepassxc-cli.exe') -ArgumentList '--version' `
+                 -NoNewWindow -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\cli.out"
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "keepassxc-cli hung (likely a missing DLL)" }
+          Get-Content "$env:RUNNER_TEMP\cli.out"
+          if ($p.ExitCode -ne 0) { throw "keepassxc-cli exited with $($p.ExitCode)" }
 
       - name: Publish release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/gis-v')
