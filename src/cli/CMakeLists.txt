@@ -42,7 +42,8 @@ set(cli_SOURCES
         Remove.cpp
         RemoveGroup.cpp
         Search.cpp
-        Show.cpp)
+        Show.cpp
+        DeployKey.cpp) # GIS-Labs
 
 # text_stream library
 add_library(text_stream STATIC TextStream.cpp)
@@ -64,6 +65,12 @@ add_library(cli STATIC ${cli_SOURCES})
 target_link_libraries(cli
         PRIVATE ${ZXCVBN_LIBRARIES} text_stream
         PUBLIC Qt6::Core)
+# GIS-Labs: deploy-key needs Qt Network (GitHub/GitLab API) and the SSH key parser
+find_package(Qt6 REQUIRED COMPONENTS Network)
+target_link_libraries(cli PRIVATE Qt6::Network)
+if(KPXC_FEATURE_SSHAGENT)
+    target_link_libraries(cli PRIVATE sshagent)
+endif()
 
 add_executable(keepassxc-cli keepassxc-cli.cpp)
 target_link_libraries(keepassxc-cli

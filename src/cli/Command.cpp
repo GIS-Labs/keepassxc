@@ -42,6 +42,7 @@
 #include "RemoveGroup.h"
 #include "Search.h"
 #include "Show.h"
+#include "DeployKey.h" // GIS-Labs
 #include "Utils.h"
 
 #include <QCommandLineParser>
@@ -185,6 +186,7 @@ namespace Commands
         s_commands.insert(QStringLiteral("rmdir"), QSharedPointer<Command>(new RemoveGroup()));
         s_commands.insert(QStringLiteral("search"), QSharedPointer<Command>(new Search()));
         s_commands.insert(QStringLiteral("show"), QSharedPointer<Command>(new Show()));
+        s_commands.insert(QStringLiteral("deploy-key"), QSharedPointer<Command>(new DeployKey())); // GIS-Labs
 
         if (interactive) {
             s_commands.insert(QStringLiteral("exit"), QSharedPointer<Command>(new Exit("exit")));
