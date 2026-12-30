@@ -65,7 +65,8 @@ jobs:
             -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
             -DWITH_TESTS=OFF `
             -DKPXC_FEATURE_DOCS=OFF `
-            -DKPXC_FEATURE_UPDATES=OFF
+            -DKPXC_FEATURE_UPDATES=OFF `
+            -DCMAKE_PROJECT_INCLUDE="$env:GITHUB_WORKSPACE/utils/gis/cmake/GisProjectInclude.cmake"
 
       - name: Build
         run: cmake --build build --parallel
@@ -75,9 +76,28 @@ jobs:
         run: cpack -G ZIP
 
       - name: Package MSI
+        id: msi
         working-directory: build
         continue-on-error: true
         run: cpack -G WIX
+
+      - name: Smoke test packaged CLI
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem build -Filter *.zip | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath smoke -Force
+          $cli = Get-ChildItem smoke -Recurse -Filter keepassxc-cli.exe | Select-Object -First 1
+          # 放到不含 Qt/vcpkg 的干净 PATH 下运行，确认 DLL 都已打包
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          & $cli.FullName --version
+          if ($LASTEXITCODE -ne 0) { throw "keepassxc-cli failed to start: $LASTEXITCODE" }
+
+      - name: Upload WiX log on failure
+        if: steps.msi.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wix-log
+          path: build/_CPack_Packages/win64/WIX/wix.log
 
       - uses: actions/upload-artifact@v4
         with:

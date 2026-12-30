@@ -44,7 +44,8 @@ cmake -B $BuildDir -G Ninja `
     "-DCMAKE_PREFIX_PATH=$QtDir" `
     -DWITH_TESTS=OFF `
     -DKPXC_FEATURE_DOCS=OFF `
-    -DKPXC_FEATURE_UPDATES=OFF
+    -DKPXC_FEATURE_UPDATES=OFF `
+    "-DCMAKE_PROJECT_INCLUDE=$repo/utils/gis/cmake/GisProjectInclude.cmake"
 if ($LASTEXITCODE -ne 0) { throw "cmake 配置失败" }
 
 cmake --build $BuildDir --parallel

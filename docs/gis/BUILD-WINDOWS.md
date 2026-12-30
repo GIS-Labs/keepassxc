@@ -71,6 +71,7 @@ git merge <新的上游 tag>   # 例如 2.8.1；解决冲突后推送
 | `KPXC_FEATURE_UPDATES` | OFF | 定制版不提示升级到官方版 |
 | `KPXC_FEATURE_DOCS` | OFF | 免装 asciidoctor |
 | `WITH_TESTS` | OFF | 缩短编译时间；开发功能时可打开 |
+| `CMAKE_PROJECT_INCLUDE` | `utils/gis/cmake/GisProjectInclude.cmake` | 用预编译 Qt 时，上游不会把 vcpkg 依赖的 DLL 打进安装包；这个文件补上，且不改上游 CMake 文件 |
 
 ## 注意事项
 
