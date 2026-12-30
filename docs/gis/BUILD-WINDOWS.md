@@ -62,6 +62,7 @@ git merge <新的上游 tag>   # 例如 2.8.1；解决冲突后推送
 
 - 脚本自动进入 VS x64 开发者环境，首次会由 vcpkg 编译 botan、minizip、libqrencode、readline、zlib（几分钟到十几分钟）。
 - 输出：`build\src\KeePassXC.exe`；加 `-Package` 时在 `build\` 下生成 ZIP。
+- 本地默认不出 MSI（需要离线文档和 WiX 3）。要 MSI 请用 CI。
 - 参数：`-Config RelWithDebInfo|Debug`、`-Clean`（清空 build 目录）。
 
 ## 编译选项说明
@@ -69,7 +70,7 @@ git merge <新的上游 tag>   # 例如 2.8.1；解决冲突后推送
 | 选项 | 值 | 原因 |
 | --- | --- | --- |
 | `KPXC_FEATURE_UPDATES` | OFF | 定制版不提示升级到官方版 |
-| `KPXC_FEATURE_DOCS` | OFF | 免装 asciidoctor |
+| `KPXC_FEATURE_DOCS` | 本地 OFF，CI ON | 本地免装 asciidoctor；MSI 的开始菜单快捷方式指向离线手册，所以 CI 开启以便产出 MSI |
 | `WITH_TESTS` | OFF | 缩短编译时间；开发功能时可打开 |
 | `CMAKE_PROJECT_INCLUDE` | `utils/gis/cmake/GisProjectInclude.cmake` | 用预编译 Qt 时，上游不会把 vcpkg 依赖的 DLL 打进安装包；这个文件补上，且不改上游 CMake 文件 |
 
